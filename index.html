@@ -103,8 +103,25 @@
   <dialog id="quantityDialog" class="quantity-dialog">
     <form id="quantityForm">
       <div class="quantity-head"><div><p id="quantityCode">编码</p><h2 id="quantityName">品名</h2></div><button type="button" class="icon-btn" id="cancelQuantity" aria-label="关闭">×</button></div>
-      <label class="quantity-entry">输入数量<small id="quantityHint">双击数字可手动输入</small><span class="quantity-control"><button type="button" id="decreaseQuantity" aria-label="数量减一">−</button><input id="quantityInput" type="number" inputmode="numeric" pattern="[0-9]*" min="0" step="1" placeholder="0" readonly aria-label="当前数量，双击后可手动输入"></span></label>
+      <label class="quantity-entry">输入数量<small id="quantityHint">双击数字可手动输入</small><span class="quantity-control"><button type="button" id="decreaseQuantity" aria-label="数量减一">−</button><input id="quantityInput" type="number" inputmode="numeric" pattern="[0-9]*" min="0" step="1" placeholder="0" readonly aria-label="当前数量，双击后可手动输入"><button type="button" id="increaseQuantity" aria-label="数量加一">+</button></span></label>
       <div class="dialog-actions"><button type="button" class="soft-btn" id="cancelQuantityBottom">取消</button><button type="submit" class="primary-btn">确认数量</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="customDialog" class="custom-dialog">
+    <form id="customForm">
+      <div class="dialog-head"><div><p>自定义项目</p><h2 id="customDialogTitle">新增自定义编码</h2></div><button type="button" class="icon-btn" id="cancelCustom" aria-label="关闭">×</button></div>
+      <div class="custom-body">
+        <div class="custom-list" id="customList"></div>
+        <div class="custom-fields">
+          <label>编码<input id="customCodeInput" required placeholder="例如 K999"></label>
+          <label>名称<input id="customNameInput" required placeholder="填写品名"></label>
+          <label>重量/KG<input id="customWeightInput" type="number" min="0.01" step="0.01" required placeholder="0"></label>
+          <label>价格/元<input id="customPriceInput" type="number" min="0" step="0.01" required placeholder="0"></label>
+          <label class="custom-quantity-label">数量/包<span class="custom-quantity-control"><button type="button" id="decreaseCustomQuantity" aria-label="数量减一">−</button><input id="customQuantityInput" type="number" inputmode="numeric" min="0" step="1" placeholder="0"><button type="button" id="increaseCustomQuantity" aria-label="数量加一">+</button></span></label>
+        </div>
+      </div>
+      <div class="dialog-actions"><button type="button" class="soft-btn" id="newCustomBtn">新增项目</button><button type="button" class="danger-soft hidden" id="customDeleteBtn">删除项目</button><button type="button" class="soft-btn" id="cancelCustomBottom">关闭</button><button type="submit" class="primary-btn">保存项目</button></div>
     </form>
   </dialog>
 
