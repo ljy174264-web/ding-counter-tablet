@@ -33,7 +33,7 @@ const PRICE_MAPS={
 };
 const STORAGE_KEY='ding-counter-state-v3';
 const DB_NAME='ding-counter-offline-v3';
-const APP_VERSION='2026.12.16.1';
+const APP_VERSION='2026.12.17.1';
 const $=id=>document.getElementById(id);
 const uid=()=>globalThis.crypto?.randomUUID?.()||`v-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const today=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}`};
@@ -42,7 +42,7 @@ const monthDate=key=>key===today().slice(0,7)?today():`${key}-01`;
 const monthLabel=key=>{const [y,m]=String(key).split('-').map(Number);return `${y}年${m}月`};
 const newVehicle=(index=1,date=today())=>({id:uid(),name:`车辆${index}`,date,logo:'',container:'',freight:'',template:'normal',counts:{},customItems:[],createdAt:Date.now()});
 let state={vehicles:[newVehicle(1)],activeId:null,viewMonth:today().slice(0,7),lastOpenedMonth:today().slice(0,7),history:[],updatedAt:0}; state.activeId=state.vehicles[0].id;
-let onlyCounted=false, searchText='', metaExpanded=false, editingCode='', customEditingId='', quantityPreviewSound=false, lastQuantityTap=0, db=null, audioCtx=null, toastTimer=null;
+let onlyCounted=false, searchText='', metaExpanded=false, editingCode='', customEditingId='', exportVehicleIds=[], quantityPreviewSound=false, lastQuantityTap=0, db=null, audioCtx=null, toastTimer=null;
 
 function openDb(){return new Promise(resolve=>{try{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>{db=req.result;resolve(db)};req.onerror=()=>resolve(null)}catch{resolve(null)}})}
 function dbGet(key='main'){return new Promise(resolve=>{if(!db)return resolve(null);const req=db.transaction('state','readonly').objectStore('state').get(key);req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>resolve(null)})}
@@ -88,7 +88,7 @@ function stats(v=activeVehicle()){
 }
 function itemPrice(v,id){const custom=(v.customItems||[]).find(x=>x.id===id);return custom?Number(custom.price)||0:Number((PRICE_MAPS[v.template]||{})[id]||0)}
 function priceTotal(v=activeVehicle()){return allItemsFor(v).reduce((sum,[code,,kg])=>sum+Number(v.counts[code]||0)*kg*itemPrice(v,code),0)}
-function exportVehicles(key=state.viewMonth){return vehiclesForMonth(key).filter(v=>stats(v).qty>0)}
+function exportVehicles(key=state.viewMonth,ids=null){const vehicles=vehiclesForMonth(key).filter(v=>stats(v).qty>0);return Array.isArray(ids)?vehicles.filter(v=>ids.includes(v.id)):vehicles}
 function formatMoney(value){return Number(value||0).toLocaleString('zh-CN',{minimumFractionDigits:0,maximumFractionDigits:2})}
 function esc(s){return String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
 function showToast(message){const el=$('toast');el.textContent=message;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1800)}
@@ -132,8 +132,10 @@ function openCustomEditor(){resetCustomForm();renderCustomList();$('customDialog
 function saveCustomItem(){const v=activeVehicle(),code=$('customCodeInput').value.trim(),name=$('customNameInput').value.trim(),kg=Number($('customWeightInput').value),price=Number($('customPriceInput').value),qty=Math.max(0,Math.floor(Number($('customQuantityInput').value)||0));if(!code||!name||!Number.isFinite(kg)||kg<=0||!Number.isFinite(price)||price<0)return showToast('请填写完整的编码、名称、重量和价格');let item=(v.customItems||[]).find(x=>x.id===customEditingId);if(!item){item={id:`custom-${uid()}`,code,name,kg,price};v.customItems.push(item);customEditingId=item.id}else{item.code=code;item.name=name;item.kg=kg;item.price=price}const before=Number(v.counts[item.id]||0);if(before!==qty){state.history.push({vehicleId:v.id,code:item.id,before,after:qty,timestamp:Date.now()});state.history=state.history.slice(-1000);if(qty)v.counts[item.id]=qty;else delete v.counts[item.id]}renderAll();persist();renderCustomList();loadCustomForm(item.id);showToast('自定义项目已保存')}
 function deleteCustomItem(){const v=activeVehicle(),item=(v.customItems||[]).find(x=>x.id===customEditingId);if(!item)return;if(!confirm(`确定删除“${item.name}”吗？它的计数记录也会清除。`))return;v.customItems=v.customItems.filter(x=>x.id!==item.id);delete v.counts[item.id];state.history=state.history.filter(x=>x.vehicleId!==v.id||x.code!==item.id);resetCustomForm();renderAll();persist();renderCustomList();showToast('自定义项目已删除')}
 function changeCustomQuantity(delta){const input=$('customQuantityInput'),current=Math.max(0,Math.floor(Number(input.value)||0));input.value=Math.max(0,current+delta)||''}
+function deleteCurrentMonth(){const key=state.viewMonth,vehicles=vehiclesForMonth(key);if(!confirm(`确定删除${monthLabel(key)}吗？该月份的车辆、计数和记录都会删除。`))return;const ids=new Set(vehicles.map(v=>v.id));state.vehicles=state.vehicles.filter(v=>!ids.has(v.id));state.history=state.history.filter(h=>!ids.has(h.vehicleId));const months=[...new Set(state.vehicles.map(v=>monthKey(v.date)))].sort().reverse();if(months.length){state.viewMonth=months[0];const next=vehiclesForMonth(state.viewMonth);state.activeId=next[0]?.id||null}else{const v=newVehicle(1);state.vehicles=[v];state.viewMonth=monthKey(v.date);state.activeId=v.id}state.lastOpenedMonth=state.viewMonth;renderAll();persist();showToast(`${monthLabel(key)}已删除`)}
 function updateMeta(field,value){const v=activeVehicle();v[field]=value;renderTabs();renderStats();persist()}
 $('monthSelect').onchange=e=>{state.viewMonth=e.target.value;ensureActiveMonth();renderAll();persist()};
+$('deleteMonth').onclick=deleteCurrentMonth;
 $('addVehicle').onclick=()=>{const v=newVehicle(vehiclesForMonth().length+1,monthDate(state.viewMonth));state.vehicles.push(v);state.activeId=v.id;metaExpanded=true;renderAll();persist();showToast(`已添加${monthLabel(state.viewMonth)}的新车辆`)};
 $('toggleMeta').onclick=()=>{metaExpanded=!metaExpanded;renderDrawer()};
 $('closeMeta').onclick=()=>{metaExpanded=false;renderDrawer()};
@@ -164,16 +166,11 @@ $('decreaseCustomQuantity').onclick=()=>changeCustomQuantity(-1);
 $('cancelCustom').onclick=$('cancelCustomBottom').onclick=()=>{$('customDialog').close();customEditingId=''};
 
 function formatDateCN(iso){if(!iso)return '';const [y,m,d]=iso.split('-').map(Number);return `${y}年${m}月${d}日`}
-function reviewExport(){
-  const vehicles=exportVehicles(),missing=vehicles.find(v=>!v.logo.trim());if(!vehicles.length)return showToast(`${monthLabel(state.viewMonth)}还没有已计数车辆`);if(missing){state.activeId=missing.id;renderAll();return showToast('请先填写当前月份每辆车的Logo')}
-  const totals=vehicles.reduce((a,v)=>{const s=stats(v);a.qty+=s.qty;a.weight+=s.weight;return a},{qty:0,weight:0});
-  $('confirmTitle').textContent=`丁总${Number(state.viewMonth.slice(5))}月计数表`;
-  $('confirmMeta').innerHTML=[["月份",monthLabel(state.viewMonth)],["车辆",vehicles.length+' 辆'],["总数量",totals.qty.toLocaleString()+' 包'],["总重量",totals.weight.toLocaleString()+' KG']].map(([a,b])=>`<div><small>${a}</small><strong>${esc(b)}</strong></div>`).join('');
-  $('confirmList').innerHTML=vehicles.map(v=>{const s=stats(v);return `<div class="confirm-row"><b>${esc(exportSheetBase(v))}</b><span>${v.template==='b'?'B货柜':'A货柜'}${v.container?` · ${esc(v.container)}`:''}</span><b>${s.qty} 包</b></div>`}).join('');
-  $('confirmDialog').showModal();
-}
+function renderExportReview(vehicles){const selected=exportVehicles(state.viewMonth,exportVehicleIds),totals=selected.reduce((a,v)=>{const s=stats(v);a.qty+=s.qty;a.weight+=s.weight;return a},{qty:0,weight:0});$('confirmMeta').innerHTML=[["月份",monthLabel(state.viewMonth)],["车辆",selected.length+' 辆'],["总数量",totals.qty.toLocaleString()+' 包'],["总重量",totals.weight.toLocaleString()+' KG']].map(([a,b])=>`<div><small>${a}</small><strong>${esc(b)}</strong></div>`).join('');$('toggleAllExport').textContent=selected.length===vehicles.length?'取消全选':'全选';$('confirmList').innerHTML=vehicles.map(v=>{const s=stats(v),checked=exportVehicleIds.includes(v.id)?' checked':'';return `<label class="confirm-row export-row"><input type="checkbox" data-export-id="${esc(v.id)}"${checked}><span><b>${esc(exportSheetBase(v))}</b><small>${v.template==='b'?'B货柜':'A货柜'}${v.container?` · ${esc(v.container)}`:''}</small></span><strong>${s.qty} 包</strong></label>`}).join('');$('confirmList').querySelectorAll('[data-export-id]').forEach(input=>input.onchange=()=>{exportVehicleIds=[...$('confirmList').querySelectorAll('[data-export-id]:checked')].map(x=>x.dataset.exportId);renderExportReview(vehicles)})}
+function reviewExport(){const vehicles=exportVehicles();if(!vehicles.length)return showToast(`${monthLabel(state.viewMonth)}还没有已计数车辆`);exportVehicleIds=vehicles.map(v=>v.id);$('confirmTitle').textContent=`丁总${Number(state.viewMonth.slice(5))}月计数表`;$('confirmDialog').showModal();renderExportReview(vehicles)}
 $('reviewExport').onclick=reviewExport;
-$('confirmExport').onclick=()=>{downloadMonthlyXlsx(state.viewMonth);$('confirmDialog').close();showToast(`${monthLabel(state.viewMonth)}Excel已导出`);persist()};
+$('toggleAllExport').onclick=()=>{const vehicles=exportVehicles();exportVehicleIds=exportVehicleIds.length===vehicles.length?[]:vehicles.map(v=>v.id);renderExportReview(vehicles)};
+$('confirmExport').onclick=()=>{const vehicles=exportVehicles(state.viewMonth,exportVehicleIds),missing=vehicles.find(v=>!v.logo.trim());if(!vehicles.length)return showToast('请至少选择一辆已计数车辆');if(missing){state.activeId=missing.id;$('confirmDialog').close();renderAll();return showToast('请先填写当前月份每辆车的Logo')}downloadMonthlyXlsx(state.viewMonth,exportVehicleIds);$('confirmDialog').close();showToast(`${monthLabel(state.viewMonth)}Excel已导出`);persist()};
 
 function xmlEsc(s){return String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&apos;','"':'&quot;'}[c]))}
 function cell(ref,value,style=5,type){if(value===null||value===undefined||value==='')return `<c r="${ref}" s="${style}"/>`;if(type==='n'||typeof value==='number')return `<c r="${ref}" s="${style}"><v>${Number(value)}</v></c>`;return `<c r="${ref}" s="${style}" t="inlineStr"><is><t>${xmlEsc(value)}</t></is></c>`}
@@ -201,7 +198,7 @@ function makeMonthlyXlsxFiles(vehicles,key){const now=new Date().toISOString(),e
 let crcTable=null;function crc32(bytes){if(!crcTable){crcTable=Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=(c&1)?0xedb88320^(c>>>1):c>>>1;return c>>>0})}let c=0xffffffff;for(const b of bytes)c=crcTable[(c^b)&255]^(c>>>8);return(c^0xffffffff)>>>0}
 function u16(n){return new Uint8Array([n&255,(n>>>8)&255])}function u32(n){return new Uint8Array([n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255])}function join(parts){const len=parts.reduce((a,b)=>a+b.length,0),out=new Uint8Array(len);let p=0;for(const x of parts){out.set(x,p);p+=x.length}return out}
 function zipStore(files){const enc=new TextEncoder(),locals=[],central=[];let offset=0;const dt=new Date(),dosTime=(dt.getHours()<<11)|(dt.getMinutes()<<5)|(dt.getSeconds()>>1),dosDate=((dt.getFullYear()-1980)<<9)|((dt.getMonth()+1)<<5)|dt.getDate();for(const [name,text] of Object.entries(files)){const nb=enc.encode(name),data=enc.encode(text),crc=crc32(data);const local=join([u32(0x04034b50),u16(20),u16(0x800),u16(0),u16(dosTime),u16(dosDate),u32(crc),u32(data.length),u32(data.length),u16(nb.length),u16(0),nb,data]);locals.push(local);central.push(join([u32(0x02014b50),u16(20),u16(20),u16(0x800),u16(0),u16(dosTime),u16(dosDate),u32(crc),u32(data.length),u32(data.length),u16(nb.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(offset),nb]));offset+=local.length}const cd=join(central),body=join(locals);return new Blob([body,cd,join([u32(0x06054b50),u16(0),u16(0),u16(central.length),u16(central.length),u32(cd.length),u32(body.length),u16(0)])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
-function downloadMonthlyXlsx(key){const vehicles=exportVehicles(key),blob=zipStore(makeMonthlyXlsxFiles(vehicles,key)),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`丁总${Number(key.slice(5))}月计数表.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)}
+function downloadMonthlyXlsx(key,ids=null){const vehicles=exportVehicles(key,ids),blob=zipStore(makeMonthlyXlsxFiles(vehicles,key)),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`丁总${Number(key.slice(5))}月计数表.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000)}
 
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')persist();else if(rollToCurrentMonth()){renderAll();persist();showToast(`已自动进入${monthLabel(state.viewMonth)}`)}});
 window.addEventListener('beforeunload',()=>{try{state.updatedAt=Date.now();localStorage.setItem(STORAGE_KEY,JSON.stringify(state))}catch{}});

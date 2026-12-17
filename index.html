@@ -44,6 +44,7 @@
       <div class="month-strip">
         <label>计数月份<select id="monthSelect" aria-label="选择计数月份"></select></label>
         <span id="monthSummary">本月0辆车</span>
+        <button class="danger-soft month-delete-btn" id="deleteMonth" type="button">删除当前月份</button>
       </div>
       <div class="vehicle-compact">
         <div class="vehicle-tabs" id="vehicleTabs"></div>
@@ -94,8 +95,9 @@
     <form method="dialog">
       <div class="dialog-head"><div><p>导出前确认</p><h2 id="confirmTitle">丁总本月计数表</h2></div><button value="cancel" class="icon-btn" aria-label="关闭">×</button></div>
       <div class="confirm-meta" id="confirmMeta"></div>
+      <div class="export-select-bar"><strong>选择要导出的车辆</strong><button type="button" class="soft-btn" id="toggleAllExport">取消全选</button></div>
       <div class="confirm-list" id="confirmList"></div>
-      <p class="keep-note">每辆车将生成一个独立工作表；导出后网站中的全部记录继续保留。</p>
+      <p class="keep-note">勾选的每辆车将生成一个独立工作表；导出后网站中的全部记录继续保留。</p>
       <div class="dialog-actions"><button value="cancel" class="soft-btn">返回检查</button><button type="button" class="primary-btn" id="confirmExport">确认导出</button></div>
     </form>
   </dialog>
